@@ -1,203 +1,79 @@
 # Humonics zk-Circuits
 
-Zero-knowledge circuits for the Humonics protocol - proving human verification without revealing identity.
+Zero-knowledge circuits for the Humonics protocol — proving human KYC attestation and content binding on Stellar/Soroban without revealing PII.
 
-## Overview
+---
 
-This repository contains the cryptographic heart of the Humonics protocol, implementing zero-knowledge circuits that prove a human completed verification without exposing personally identifiable information (PII).
+## Circuits
 
-## Architecture
+| Circuit | Constraints | Proving System | Purpose |
+|---|---|---|---|
+| `circuits/human_auth.circom` | ~9,300 | Groth16 (BN254) | Verifies BabyJubJub `EdDSAPoseidonVerifier` over `Poseidon(nonce, timestamp, providerCode)` and outputs `Poseidon(did, nonce, deviceBinding)` |
+| `circuits/oracle_attestation.circom` | ~8,606 | Groth16 (BN254) | Verifies an oracle BabyJubJub EdDSA-Poseidon signature against rotatable public inputs `(oracleAx, oracleAy)` |
+| `circuits/content_binding.circom` | ~739 | Groth16 (BN254) | Binds `contentHash`, `humanCommitment`, `timestamp`, and `did` via `Poseidon(4)` |
 
-### Circuits
+---
 
-- **`human_auth.circom`** - Proves biometric + oracle attestation without revealing identity
-- **`content_binding.circom`** - Binds content hash to verified DID
-- **`oracle_attestation.circom`** - Validates oracle signature without revealing signed payload
+## Key Security Properties
 
-### Security Principles
+- **Zero PII Exposure**: Biometric hash, device binding, DID, nonce, and EdDSA signature remain private inputs.
+- **Real In-Circuit Signature Verification**: Uses `circomlib`'s `EdDSAPoseidonVerifier` + `Poseidon`.
+- **Rotatable Oracle Keys**: `oracleAx` and `oracleAy` are public inputs (verified on-chain against `CertificateRegistry::is_trusted_oracle`), allowing key rotation without re-running the trusted setup.
+- **Replay Protection**: Enforces non-zero `nonce`, `biometricHash`, `deviceBinding`, and `contentHash`.
 
-- ✅ **No PII exposure** - All identity data remains private
-- ✅ **Minimal public signals** - Only essential data is revealed
-- ✅ **Replay protection** - Nonces prevent replay attacks
-- ✅ **Oracle verification** - Trusted oracle signatures are validated
+---
 
-## Setup
+## Prerequisites
 
-### Prerequisites
+- Node.js ≥ 18
+- Circom 2.0+ (`circom`)
+- `snarkjs` + `circomlib` + `circomlibjs`
 
-- Node.js >= 18
-- Circom 2.1.8+
-- Rust (for some circomlib dependencies)
+---
 
-### Installation
+## Build, Setup & Test
 
 ```bash
-# Clone the repository
-git clone <repository-url>
-cd zk-circuits
-
-# Install dependencies
 npm install
 
-# Install circom globally (if not already installed)
-npm install -g circom
-```
-
-### Quick Start
-
-```bash
-# Compile all circuits
+# Compile all 3 circuits to R1CS, WASM, and SYM
 npm run compile
 
-# Run trusted setup (requires Powers of Tau file)
-npm run setup
-
-# Run tests
+# Run tests (16 tests across 3 suites)
 npm test
 ```
 
-## Development Workflow
+> **Trusted Setup Note:** `human_auth` has ~9,300 constraints and requires at least a **2¹⁴ (`pot14`)** Powers of Tau file. Development `.zkey` artifacts are for local/testnet testing only; run a multi-party ceremony before mainnet.
 
-### 1. Circuit Development
+---
 
-Circuits are written in Circom 2.0 and located in the `circuits/` directory:
+## Signal Specifications
 
-```bash
-circuits/
-├── human_auth.circom         # Main human authentication circuit
-├── content_binding.circom    # Content-to-human binding
-└── oracle_attestation.circom # Oracle signature verification
-```
+### `HumanAuth` (`human_auth.circom`)
 
-### 2. Compilation
+- **Public Inputs**: `oracleAx`, `oracleAy`
+- **Private Inputs**: `biometricHash`, `deviceBinding`, `oracleSignatureR8[2]`, `oracleSignatureS`, `did`, `nonce`, `providerCode`, `contentHash`, `timestamp`
+- **Public Outputs**: `humanCommitment`, `out_contentHash`, `out_timestamp`
 
-Compile circuits to R1CS and WASM:
+### `OracleAttestation` (`oracle_attestation.circom`)
 
-```bash
-# Compile all circuits
-./scripts/compile.sh
+- **Public Inputs**: `oracleAx`, `oracleAy`
+- **Private Inputs**: `attestationHash`, `oracleSignatureR8[2]`, `oracleSignatureS`, `timestamp`
+- **Public Outputs**: `validAttestation`, `oracleId`, `timestampHash`
 
-# Or use npm script
-npm run compile
-```
+### `ContentBinding` (`content_binding.circom`)
 
-- `biometricHash` - Salted hash of biometric probe
-- `deviceBinding` - Device keypair commitment
-- `oracleSignature[2]` - ECDSA signature from trusted oracle
-- `did` - Creator's Stellar DID
-- `nonce` - One-time nonce preventing replay
+- **Private Inputs**: `did`, `humanCommitment`, `contentHash`, `timestamp`
+- **Public Outputs**: `out_contentHash`, `certCommitment`, `out_timestamp`
 
-**Public Outputs:**
+---
 
-- `humanCommitment` - Poseidon(did, nonce)
-- `contentHash` - SHA-256 of certified content
-- `timestamp` - Unix timestamp of attestation
+## Soroban Integration
 
-### Content Binding (`content_binding.circom`)
+Generated Groth16 proofs (`pi_a`, `pi_b`, `pi_c`) are serialized via `@humonics/sdk` (`encodeGroth16ProofToBytes`) and verified on-chain by the Soroban [`groth16-verifier`](../Humonics-contracts/contracts/groth16_verifier/README.md) contract using Stellar Protocol 25+ native BN254 pairing host functions.
 
-**Private Inputs:**
-
-- `did` - Creator's Stellar DID
-- `humanCommitment` - From human_auth.circom output
-
-**Public Outputs:**
-
-- `contentHash` - SHA-256 of content being certified
-- `certCommitment` - Poseidon(contentHash, humanCommitment, timestamp)
-- `timestamp` - Unix timestamp of binding
-
-### Oracle Attestation (`oracle_attestation.circom`)
-
-**Private Inputs:**
-
-- `attestationHash` - Hash of attestation data
-- `oracleSignature[2]` - ECDSA signature from trusted oracle
-
-**Public Outputs:**
-
-- `validAttestation` - Boolean indicating signature validity
-- `oracleId` - Identifier of which oracle signed
-- `timestampHash` - Hash of timestamp for verification
-
-## Build System
-
-```bash
-# Compile all circuits
-./scripts/compile.sh
-
-# Run trusted setup (requires Powers of Tau)
-./scripts/trusted_setup.sh
-
-# Run tests
-npm test
-```
-
-## Testing
-
-Comprehensive test suite covering:
-
-- **Valid proof generation and verification**
-- **Invalid biometric scenarios**
-- **Replay attack prevention**
-- **Oracle signature validation**
-- **Timestamp validation**
-
-## Security
-
-- **Zero-knowledge proofs** - Prove verification without revealing identity
-- **Hardcoded oracle keys** - Never expose oracle keys as inputs
-- **Nonce-based replay protection** - Prevents replay attacks
-- **Minimal public signals** - Only essential data revealed
-
-## Integration
-
-The circuits are designed for seamless integration with:
-
-- **Smart contract verification** - Generated Solidity verifiers
-- **TypeScript helper** - Complete proof generation/verification API
-- **Test fixtures** - Synthetic data (no real identity information)
-
-## Dependencies
-
-- **circom** - Circuit compilation (0.5.46)
-- **snarkjs** - Proof generation and verification
-- **circomlib** - Standard circuit library
-- **Node.js >= 18** - Runtime environment
-
-## Repository Structure
-
-```
-zk-circuits/
-├── circuits/                  # Circom circuit files
-│   ├── human_auth.circom
-│   ├── content_binding.circom
-│   └── oracle_attestation.circom
-├── scripts/                   # Build and utility scripts
-│   ├── compile.sh
-│   ├── trusted_setup.sh
-│   └── verify.ts
-├── tests/                     # Test suite
-│   ├── *.test.ts
-│   └── fixtures/
-├── artifacts/                  # Compiled output (gitignored)
-│   ├── human_auth/
-│   ├── content_binding/
-│   └── oracle_attestation/
-└── README.md                  # This file
-```
-
-2. Add comprehensive tests for any new circuits
-3. Never commit sensitive artifacts (.zkey files)
-4. Update documentation for any API changes
+---
 
 ## License
 
-MIT License - see LICENSE file for details.
-
-## Support
-
-For questions or issues:
-
-- Review the test files for usage examples
-- Check the circuit files for implementation details
-- Refer to `CLAUDE.md` for development guidelines
+MIT License — see [LICENSE](./LICENSE).
