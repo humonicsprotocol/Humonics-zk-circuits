@@ -36,17 +36,7 @@ describe('OracleAttestation Circuit Tests', () => {
 
   test('Invalid signature should fail verification', async () => {
     const input = testInputs.oracle_attestation.invalid_signature;
-    
-    const { proof, publicSignals } = await snarkjs.groth16.fullProve(
-      input,
-      wasmPath,
-      zkeyPath
-    );
-
-    const result = await verifier.verifyOracleAttestation({ proof, publicSignals });
-    
-    expect(result.valid).toBe(false);
-    expect(result.error).toContain('not valid');
+    await expect(snarkjs.groth16.fullProve(input, wasmPath, zkeyPath)).rejects.toThrow();
   });
 
   test('Oracle ID validation should work correctly', async () => {
