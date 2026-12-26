@@ -16,4 +16,37 @@ jobs:
           node-version: '20'
           cache: npm
       - run: npm ci
+      - uses: actions/cache@v4
+        id: zkey-cache
+        with:
+          path: |
+            artifacts/pot14_final.ptau
+            artifacts/*/*_final.zkey
+          key: zkeys-${{ hashFiles('artifacts/**/*.r1cs') }}
+      - name: Generate dev Groth16 zkeys for CI
+        if: steps.zkey-cache.outputs.cache-hit != 'true'
+        run: |
+          node -e "
+          const snarkjs = require('snarkjs');
+          const fs = require('fs');
+          (async () => {
+            const ptau0 = 'artifacts/pot14_0000.ptau';
+            const ptau1 = 'artifacts/pot14_0001.ptau';
+            const ptauFinal = 'artifacts/pot14_final.ptau';
+            if (!fs.existsSync(ptauFinal)) {
+              await snarkjs.powersOfTau.newAccumulator(await snarkjs.curves.getCurveFromName('bn128'), 14, ptau0);
+              await snarkjs.powersOfTau.contribute(ptau0, ptau1, 'ci-dev', 'ci-entropy');
+              await snarkjs.powersOfTau.preparePhase2(ptau1, ptauFinal);
+            }
+            for (const c of ['human_auth', 'content_binding', 'oracle_attestation']) {
+              const zkey0 = \`artifacts/\${c}/\${c}_0000.zkey\`;
+              const zkeyFinal = \`artifacts/\${c}/\${c}_final.zkey\`;
+              await snarkjs.zKey.newZKey(\`artifacts/\${c}/\${c}.r1cs\`, ptauFinal, zkey0);
+              await snarkjs.zKey.contribute(zkey0, zkeyFinal, 'ci-dev', 'ci-zkey-entropy');
+              const vk = await snarkjs.zKey.exportVerificationKey(zkeyFinal);
+              fs.writeFileSync(\`artifacts/\${c}/verification_key.json\`, JSON.stringify(vk, null, 2));
+            }
+            process.exit(0);
+          })();
+          "
       - run: npm test
