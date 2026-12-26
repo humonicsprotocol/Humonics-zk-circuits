@@ -4,10 +4,11 @@ include "../node_modules/circomlib/circuits/poseidon.circom";
 include "../node_modules/circomlib/circuits/comparators.circom";
 include "../node_modules/circomlib/circuits/eddsaposeidon.circom";
 
-// Hardcoded BabyJubJub (BN254) public key (Ax, Ay) for the Humonics oracle.
 template HumanAuth() {
-    var ORACLE_AX = 1120771572304984668855649788542860110303223894298952018121329196339919157573;
-    var ORACLE_AY = 20197087425205130352574209034729275460185533126585197591053247747830393653846;
+    // Public inputs (rotatable oracle BabyJubJub public key, verified on-chain against allowlist)
+    signal input oracleAx;
+    signal input oracleAy;
+
     // Private inputs (never exposed)
     signal input biometricHash;        // Salted hash of biometric probe
     signal input deviceBinding;        // Device keypair commitment
@@ -19,7 +20,7 @@ template HumanAuth() {
     signal input contentHash;          // Content hash (reduced to BN254 scalar field)
     signal input timestamp;            // Unix timestamp of attestation
 
-    // Public signals (outputs visible to verifier — no PII)
+    // Public outputs (visible to verifier — no PII)
     signal output humanCommitment;     // Poseidon(did, nonce, deviceBinding)
     signal output out_contentHash;     // Content hash being certified
     signal output out_timestamp;       // Unix timestamp of attestation
@@ -53,8 +54,8 @@ template HumanAuth() {
     // 6. Verify oracle BabyJubJub EdDSA-Poseidon signature over oracleCommit
     component sigVerifier = EdDSAPoseidonVerifier();
     sigVerifier.enabled <== 1;
-    sigVerifier.Ax <== ORACLE_AX;
-    sigVerifier.Ay <== ORACLE_AY;
+    sigVerifier.Ax <== oracleAx;
+    sigVerifier.Ay <== oracleAy;
     sigVerifier.R8x <== oracleSignatureR8[0];
     sigVerifier.R8y <== oracleSignatureR8[1];
     sigVerifier.S <== oracleSignatureS;
@@ -67,9 +68,9 @@ template HumanAuth() {
     poseidon.inputs[2] <== deviceBinding;
     humanCommitment <== poseidon.out;
 
-    // 8. Pass through content hash and timestamp as public signals
+    // 8. Pass through content hash and timestamp as public outputs
     out_contentHash <== contentHash;
     out_timestamp <== timestamp;
 }
 
-component main = HumanAuth();
+component main {public [oracleAx, oracleAy]} = HumanAuth();

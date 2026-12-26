@@ -28,10 +28,12 @@ describe('OracleAttestation Circuit Tests', () => {
     const result = await verifier.verifyOracleAttestation({ proof, publicSignals });
     
     expect(result.valid).toBe(true);
-    expect(result.publicSignals).toHaveLength(3);
+    expect(result.publicSignals).toHaveLength(5);
     expect(result.publicSignals![0]).toBe('1'); // validAttestation
     expect(result.publicSignals![1]).toBeTruthy(); // oracleId
     expect(result.publicSignals![2]).toBeTruthy(); // timestampHash
+    expect(result.publicSignals![3]).toBeTruthy(); // oracleAx
+    expect(result.publicSignals![4]).toBeTruthy(); // oracleAy
   });
 
   test('Invalid signature should fail verification', async () => {
