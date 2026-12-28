@@ -24,6 +24,7 @@ template HumanAuth() {
     signal output humanCommitment;     // Poseidon(did, nonce, deviceBinding)
     signal output out_contentHash;     // Content hash being certified
     signal output out_timestamp;       // Unix timestamp of attestation
+    signal output nullifier;           // Poseidon(nonce) — one-time per-receipt nullifier
 
     // 1. Nonce must be non-zero (replay protection)
     component nonceCheck = IsZero();
@@ -68,7 +69,12 @@ template HumanAuth() {
     poseidon.inputs[2] <== deviceBinding;
     humanCommitment <== poseidon.out;
 
-    // 8. Pass through content hash and timestamp as public outputs
+    // 8. Derive per-receipt nullifier = Poseidon(nonce)
+    component nullifierHash = Poseidon(1);
+    nullifierHash.inputs[0] <== nonce;
+    nullifier <== nullifierHash.out;
+
+    // 9. Pass through content hash and timestamp as public outputs
     out_contentHash <== contentHash;
     out_timestamp <== timestamp;
 }

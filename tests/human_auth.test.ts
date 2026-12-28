@@ -28,12 +28,13 @@ describe('HumanAuth Circuit Tests', () => {
     const result = await verifier.verifyHumanAuth({ proof, publicSignals });
     
     expect(result.valid).toBe(true);
-    expect(result.publicSignals).toHaveLength(5);
+    expect(result.publicSignals).toHaveLength(6);
     expect(result.publicSignals![0]).toBeTruthy(); // humanCommitment
     expect(result.publicSignals![1]).toBeTruthy(); // out_contentHash
     expect(result.publicSignals![2]).toBeTruthy(); // out_timestamp
-    expect(result.publicSignals![3]).toBeTruthy(); // oracleAx
-    expect(result.publicSignals![4]).toBeTruthy(); // oracleAy
+    expect(result.publicSignals![3]).toBeTruthy(); // nullifier (Poseidon(nonce))
+    expect(result.publicSignals![4]).toBeTruthy(); // oracleAx
+    expect(result.publicSignals![5]).toBeTruthy(); // oracleAy
   });
 
   test('Invalid biometric hash should fail verification', async () => {
